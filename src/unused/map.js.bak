@@ -1,0 +1,197 @@
+// map.js
+import Map from '@arcgis/core/Map.js';
+import MapView from '@arcgis/core/views/MapView.js';
+import GraphicsLayer from '@arcgis/core/layers/GraphicsLayer.js';
+import FeatureLayer from '@arcgis/core/layers/FeatureLayer.js';
+import Query from '@arcgis/core/rest/support/Query.js';
+import Graphic from '@arcgis/core/Graphic.js';
+import Sketch from '@arcgis/core/widgets/Sketch.js';
+import Search from '@arcgis/core/widgets/Search.js';
+import * as intersectionOperator from '@arcgis/core/geometry/operators/intersectionOperator.js';
+import * as jsonUtils from '@arcgis/core/geometry/support/jsonUtils.js';
+
+let _view;
+let _selectionGraphics;
+let _selectedRoadways;
+let _featureLayer;
+let _onSelectionCb = () => {};
+
+function normalizeSriMpExtents(intersections, feature) {
+    const sriExtents = [];
+    for (const geom of intersections) {
+        const g = new Graphic({ geometry: geom });
+        _selectedRoadways.add(g);
+
+        // pull min/max M values per path (assuming hasM=true on layer)
+        if (geom?.paths?.length) {
+            for (const path of geom.paths) {
+                const SRI = feature.attributes?.SRI ?? null;
+                const minMP = path[0]?.[2] ?? null;
+                const maxMP = path[path.length - 1]?.[2] ?? null;
+                if (SRI != null && minMP != null && maxMP != null) {
+                    sriExtents.push({ SRI, minMP, maxMP });
+                }
+            }
+        }
+    }
+    return sriExtents;
+}
+
+async function computeSelectionSRIMPs(selectionGraphics) {
+    const sriMp = [];
+    _selectedRoadways.removeAll();
+
+    for (const sg of selectionGraphics) {
+        const q = new Query({
+            geometry: sg.geometry,
+            spatialRelationship: 'intersects',
+            returnGeometry: true,
+            outFields: ['*'],
+            returnM: true,
+        });
+
+        const res = await _featureLayer.queryFeatures(q);
+        for (const f of res.features) {
+            const inter = intersectionOperator.executeMany([f.geometry], sg.geometry);
+            sriMp.push(...normalizeSriMpExtents(inter, f));
+        }
+    }
+    return sriMp;
+}
+
+export async function initMap(containerId = 'mapView') {
+    _selectionGraphics = new GraphicsLayer();
+    _selectedRoadways = new GraphicsLayer();
+
+    const map = new Map({
+        basemap: 'streets-navigation-vector',
+        layers: [_selectionGraphics, _selectedRoadways],
+    });
+
+    _view = new MapView({
+        map,
+        container: containerId,
+        center: [-74.4057, 40.0583],
+        zoom: 12,
+    });
+
+    const search = new Search({ view: _view });
+
+    const sketch = new Sketch({
+        view: _view,
+        layer: _selectionGraphics,
+        creationMode: 'update',
+        visibleElements: {
+            createTools: {
+                polyline: false,
+                point: false,
+            },
+            selectionTools: {
+                'lasso-selection': false,
+                'rectangle-selection': false,
+            },
+            settingsMenu: false,
+            selectionCountLabel: false,
+            deleteButton: false,
+            duplicateButton: false,
+            undoRedoMenu: false,
+        },
+    });
+
+    _featureLayer = new FeatureLayer({
+        url: 'https://services.arcgis.com/HggmsDF7UJsNN1FK/arcgis/rest/services/New_Jersey_DOT_Roadway_Network/FeatureServer/0',
+        hasM: true,
+        returnM: true,
+        renderer: {
+            type: 'simple',
+            symbol: {
+                type: 'simple-line',
+                color: 'lightblue',
+                width: '10px',
+            },
+        },
+    });
+
+    map.add(_featureLayer, 0);
+    _view.ui.add(search, 'top-right');
+    _view.ui.add(sketch, 'top-right');
+
+    // Clear current graphics when a new shape begins
+    sketch.on('create', (e) => {
+        if (e.state === 'start') {
+            _selectionGraphics.removeAll();
+            _selectedRoadways.removeAll();
+            _onSelectionCb({ hasSelection: false, sriSummary: null, sriMpList: [] });
+        }
+    });
+
+    // Compute SRI/MPs when geometry is updated/finished
+    sketch.on('update', async (e) => {
+        const sriMpList = await computeSelectionSRIMPs(e.graphics);
+        if (sriMpList.length) {
+            // Aggregate a single SRI range when possible (common case)
+            const firstSRI = sriMpList[0].SRI;
+            const sameSRIOnly = sriMpList.every((x) => x.SRI === firstSRI);
+            let sriSummary = null;
+            if (sameSRIOnly) {
+                const min = Math.min(...sriMpList.map((x) => x.minMP));
+                const max = Math.max(...sriMpList.map((x) => x.maxMP));
+                sriSummary = { SRI: firstSRI, start: min, end: max };
+            }
+            _onSelectionCb({ hasSelection: true, sriSummary, sriMpList });
+        } else {
+            _onSelectionCb({ hasSelection: false, sriSummary: null, sriMpList: [] });
+        }
+    });
+
+    return {
+        view: _view,
+        onSelection: (fn) => {
+            _onSelectionCb = typeof fn === 'function' ? fn : () => {};
+        },
+        clearSelection: () => {
+            _selectionGraphics?.removeAll();
+            _selectedRoadways?.removeAll();
+            _onSelectionCb({ hasSelection: false, sriSummary: null, sriMpList: [] });
+        },
+    };
+}
+
+export function clearGraphics() {
+    _selectionGraphics?.removeAll();
+    _selectedRoadways?.removeAll();
+    _onSelectionCb({ hasSelection: false, sriSummary: null, sriMpList: [] });
+}
+
+export function toGeoJSON() {
+    const features = _selectedRoadways.graphics.toArray().map((g) => {
+        const geomJson = g.geometry?.toJSON();
+        return {
+            type: 'Feature',
+            properties: {},
+            geometry: jsonUtils.fromJSON(geomJson).toJSON(),
+        };
+    });
+
+    const converted = features.map((f) => {
+        const g = f.geometry;
+        if (g?.x !== undefined && g?.y !== undefined) {
+            return { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [g.x, g.y] } };
+        }
+        if (g?.paths) {
+            return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: g.paths[0] } };
+        }
+        if (g?.rings) {
+            return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: g.rings } };
+        }
+        return { type: 'Feature', properties: {}, geometry: null };
+    });
+
+    return { type: 'FeatureCollection', features: converted };
+}
+
+export async function applySriExtent(sri, mpStart, mpEnd) {
+    if (!_view) return;
+    // Placeholder: zoom roughly to NJ while you wire in a real extent lookup
+    await _view.goTo({ center: [-74.4, 40.1], zoom: 10 });
+}

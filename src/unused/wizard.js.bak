@@ -1,0 +1,354 @@
+// wizard.js
+import { initialForm, buildPayload } from './schema.js';
+import { initMap, clearGraphics, toGeoJSON, applySriExtent } from './map.js';
+import { postRequest } from './api.js';
+import Toast from 'bootstrap/js/dist/toast.js';
+
+function qs(sel) {
+    return document.querySelector(sel);
+}
+function qa(sel) {
+    return Array.from(document.querySelectorAll(sel));
+}
+
+export class Wizard {
+    constructor(subscriber) {
+        let newForm = JSON.parse(JSON.stringify(initialForm));
+        newForm.contact = subscriber;
+
+        this.form = newForm;
+        this.step = 1;
+        this.maxStep = 6; // add confirmation step
+        this.mapApi = null;
+    }
+
+    async init() {
+        this.bindNav();
+        this.bindDatasets();
+        this.bindReview();
+
+        this.mapApi = await initMap('mapView');
+        this.bindMapButtons();
+
+        this.mapApi.updateSelection = (rows) => this.updateSelection(rows);
+
+        await initMap("mapView", (rows) => this.updateSelection(rows));
+
+        // Wire geometry selection -> disable manual fields + auto-fill SRI/MPs
+        this.mapApi.onSelection(({ hasSelection, sriSummary }) => {
+            console.log(hasSelection, sriSummary);
+            const disabled = !!hasSelection;
+            this.updateLocationInputsDisabled(disabled);
+
+            if (sriSummary) {
+                qs('#loc_sri').value = sriSummary.SRI ?? '';
+                qs('#loc_mpStart').value = sriSummary.start?.toFixed(3) ?? '';
+                qs('#loc_mpEnd').value = sriSummary.end?.toFixed(3) ?? '';
+                this.form.location.sri = qs('#loc_sri').value;
+                this.form.location.mpStart = qs('#loc_mpStart').value;
+                this.form.location.mpEnd = qs('#loc_mpEnd').value;
+            }
+        });
+
+        this.populateFields(this.form);
+
+        this.updateNav();
+    }
+
+    updateSelection(rows = []) {
+        this.sriSelections = rows; // [{sri, mpStart, mpEnd}, ...]
+        // 1) Render table
+        const host = qs('#loc_selectionTable');
+        if (host) {
+            host.innerHTML = rows.length
+                ? `
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-2">
+            <thead><tr><th>SRI</th><th>Milepost Start</th><th>Milepost End</th></tr></thead>
+            <tbody>
+              ${rows.map((r) => `<tr><td>${r.sri}</td><td>${r.mpStart.toFixed(3)}</td><td>${r.mpEnd.toFixed(3)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+          <div class="text-muted small">Selection captured from map. Manual fields are disabled.</div>
+        </div>`
+                : `<div class="text-muted small">No selection yet. Draw on the map or enter fields manually.</div>`;
+        }
+        // 2) Disable/enable manual fields
+        const ids = ['#loc_county', '#loc_muni', '#loc_sri', '#loc_mpStart', '#loc_mpEnd'];
+        ids.forEach((sel) => {
+            const el = qs(sel);
+            if (el) el.disabled = rows.length > 0;
+        });
+    }
+
+    populateFields(form) {
+        if (!form) return;
+        // Contact
+        qs('#contact_firstName').value = form.contact.firstName || '';
+        qs('#contact_lastName').value = form.contact.lastName || '';
+        qs('#contact_email').value = form.contact.email || '';
+        qs('#contact_organization').value = form.contact.data.organization || '';
+        qs('#contact_organization_type').value = form.contact.data.organization_type || 'Other';
+    }
+
+    bindNav() {
+        qs('#btnPrev').addEventListener('click', () => this.prev());
+        qs('#btnNext').addEventListener('click', () => this.next());
+        qs('#btnSubmit').addEventListener('click', () => this.submit());
+        const confirmBtn = qs('#btnConfirm');
+        if (confirmBtn) confirmBtn.addEventListener('click', () => this.resetAfterConfirmation());
+    }
+
+    bindMapButtons() {
+        const clearBtn = qs('#btnClearGraphics');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+                if (this.mapApi?.clearSelection) this.mapApi.clearSelection();
+                else clearGraphics();
+                this.updateLocationInputsDisabled(false);
+            });
+        }
+
+        const sriBtn = qs('#btnExtentFromSRI');
+        if (sriBtn) {
+            sriBtn.addEventListener('click', async () => {
+                const sri = qs('#loc_sri').value;
+                const a = qs('#loc_mpStart').value;
+                const b = qs('#loc_mpEnd').value;
+                await applySriExtent(sri, a, b);
+            });
+        }
+    }
+
+    updateLocationInputsDisabled(disabled) {
+        ['#loc_sri', '#loc_mpStart', '#loc_mpEnd', '#loc_county', '#loc_muni'].forEach((id) => {
+            const el = qs(id);
+            if (el) el.disabled = !!disabled;
+        });
+
+        const hint = qs('#loc_manual_hint');
+        if (hint) hint.classList.toggle('d-none', !disabled);
+    }
+
+    bindDatasets() {
+        qa('.dataset').forEach((input) => {
+            input.addEventListener('change', (e) => {
+                const key = e.target.dataset.key;
+                const checked = e.target.checked;
+                this.form.datasets[key].enabled = checked;
+                const opts = qs(`#ds_${key}_opts`);
+                if (opts) opts.classList.toggle('d-none', !checked);
+            });
+        });
+
+        // Delegate sub-options
+        qa('[id$="_opts"]').forEach((container) => {
+            container.addEventListener('change', (e) => {
+                if (e.target.matches('input[type="checkbox"][data-subkey]')) {
+                    const subkey = e.target.getAttribute('data-subkey');
+                    const dsKey = container.id.replace('ds_', '').replace('_opts', '');
+                    this.form.datasets[dsKey].options[subkey] = e.target.checked;
+                }
+            });
+        });
+    }
+
+    bindReview() {
+        // no-op; review is rebuilt each time we enter step 5
+    }
+
+    prev() {
+        if (this.step > 1) {
+            this.step--;
+            this.showStep(this.step);
+        }
+    }
+
+    next() {
+        if (!this.persistStep(this.step)) return;
+        if (this.step < this.maxStep) {
+            this.step++;
+            this.showStep(this.step);
+        }
+    }
+
+    showStep(step) {
+        // Panels
+        qa('#stepPanels .step').forEach((sec) => sec.classList.toggle('d-none', sec.dataset.step !== String(step)));
+
+        // Stepper (if present)
+        qa('#wizardSteps .nav-link').forEach((btn) => btn.classList.toggle('active', btn.dataset.step === String(step)));
+
+        // Buttons
+        qs('#btnPrev').classList.toggle('disabled', step === 1 || step === 6);
+        qs('#btnNext').classList.toggle('disabled', step === 5);
+        qs('#btnNext').classList.toggle('d-none', step === 5);
+        qs('#btnSubmit').classList.toggle('d-none', step !== 5);
+
+        const confirmBtn = qs('#btnConfirm');
+        if (confirmBtn) confirmBtn.classList.toggle('d-none', step !== 6);
+
+        if (step === 5) this.renderReview();
+        if (step === 6) this.renderConfirmation();
+    }
+
+    persistStep(step) {
+        try {
+            switch (step) {
+                case 1: // contact information
+                    this.form.contact.first_name = qs('#contact_firstName')?.value.trim() || '';
+                    this.form.contact.last_name = qs('#contact_lastName')?.value.trim() || '';
+                    this.form.contact.email = qs('#contact_email')?.value.trim() || '';
+                    this.form.contact.organization = qs('#contact_organization')?.value.trim() || '';
+                    this.form.contact.organization_type = qs('#contact_organization_type')?.value || '';
+                    break;
+
+                case 2: // project information
+                    this.form.project.name = qs('#project_name')?.value.trim() || '';
+                    this.form.project.pmName = qs('#project_pmName')?.value.trim() || '';
+                    this.form.project.pmEmail = qs('#project_pmEmail')?.value.trim() || '';
+                    this.form.project.owner = qs('#project_owner')?.value.trim() || '';
+                    if (!this.form.project.name) {
+                        this.toast('Please provide a project name.');
+                        return false;
+                    }
+                    break;
+
+                case 3: // Location
+                    this.form.location.county = qs('#loc_county')?.value.trim() || '';
+                    this.form.location.municipality = qs('#loc_muni')?.value.trim() || '';
+                    this.form.location.sri = qs('#loc_sri')?.value.trim() || '';
+                    this.form.location.mpStart = qs('#loc_mpStart')?.value.trim() || '';
+                    this.form.location.mpEnd = qs('#loc_mpEnd')?.value.trim() || '';
+                    this.form.location.geometry = toGeoJSON();
+                    // NEW: persist SRI/MP selection for payload
+                    this.form.location.sriSelections = Array.isArray(this.sriSelections) ? this.sriSelections : [];
+                    break;
+
+                case 4: // Select Data (already tracked via listeners)
+                    break;
+
+                case 5: // (optional intermediate if you split categories; otherwise no-op)
+                    break;
+
+                case 6: // Review
+                    this.form.comments = qs('#review_comments')?.value.trim() || '';
+                    this.form.agree = !!qs('#agree_terms')?.checked;
+                    if (!this.form.agree) {
+                        this.toast('Please agree to the Terms of Use and Data Request Disclaimer.');
+                        return false;
+                    }
+                    break;
+
+                default:
+                    break;
+            }
+            return true;
+        } catch (err) {
+            console.error(err);
+            this.toast('An error occurred saving your inputs.');
+            return false;
+        }
+    }
+
+    renderReview() {
+        const payload = buildPayload(this.form);
+        const html = `
+      <div class="row">
+        <div class="col-md-6">
+          <h6>Contact / Organization</h6>
+          <div>${payload.contact.org || '—'} (${payload.contact.orgType || '—'})</div>
+        </div>
+        <div class="col-md-6">
+          <h6>Project</h6>
+          <div>${payload.project.name}</div>
+          <div>PM: ${payload.project.pmName || '—'} (${payload.project.pmEmail || '—'})</div>
+        </div>
+        <div class="col-12 mt-2">
+          <h6>Project Location</h6>
+          <div>SRI ${payload.location.sri || '—'} | MP ${payload.location.mileposts.start || '—'} – ${payload.location.mileposts.end || '—'}</div>
+          <div>${payload.location.county || 'County —'}, ${payload.location.municipality || 'Municipality —'}</div>
+        </div>
+        <div class="col-12 mt-2">
+          <h6>Datasets Requested</h6>
+          <ul class="mb-0">
+            ${
+                Object.entries(payload.datasets)
+                    .filter(([, v]) => v.enabled)
+                    .map(([k, v]) => `<li><strong>${labelFor(k)}</strong>: ${v.options.join(', ') || 'All default layers'}</li>`)
+                    .join('') || '<li>None selected</li>'
+            }
+          </ul>
+        </div>
+      </div>`;
+        qs('#reviewSummary').innerHTML = html;
+    }
+
+    async submit() {
+        if (!this.persistStep(5)) return;
+
+        const payload = buildPayload(this.form);
+        try {
+            await postRequest(payload);
+            // Move to confirmation step per wireframe
+            this.step = 6;
+            this.showStep(6);
+        } catch (err) {
+            console.error(err);
+            this.toast('Submission failed. Please try again or contact support.');
+        }
+    }
+
+    renderConfirmation() {
+        const name = this.form?.project?.pmName || 'User';
+        const msg = `
+      <p>Your data request was successfully submitted.</p>
+      <p>Please allow 2–3 business days to process your request. You will receive an email from <strong>admin@njatlas.dot.gov</strong> with updates on your data request status.</p>
+    `;
+        const container = qs('#confirmationMessage');
+        if (container) container.innerHTML = msg;
+    }
+
+    resetAfterConfirmation() {
+        // Soft reset: keep org defaults if desired; clear the rest
+        const keepOrg = { org: this.form.contact.org, orgType: this.form.contact.orgType };
+        this.form = JSON.parse(JSON.stringify(initialForm));
+        this.form.contact.org = keepOrg.org;
+        this.form.contact.orgType = keepOrg.orgType;
+
+        this.step = 1;
+        this.showStep(1);
+
+        // Clear any map selection
+        if (this.mapApi?.clearSelection) this.mapApi.clearSelection();
+        else clearGraphics();
+        this.updateLocationInputsDisabled(false);
+
+        this.toast('Thanks! Your request has been submitted.');
+    }
+
+    updateNav() {
+        this.showStep(this.step);
+    }
+
+    toast(msg) {
+        const toastEl = document.getElementById('noticeToast');
+        if (!toastEl) {
+            alert(msg); // fallback if toast not present
+            return;
+        }
+        toastEl.querySelector('.toast-body').textContent = msg;
+        const toast = Toast.getOrCreateInstance(toastEl);
+        toast.show();
+    }
+}
+
+function labelFor(key) {
+    return (
+        {
+            sld: 'Straight Line Diagram',
+            iri: 'Pavement Data (IRI)',
+            imagery_lidar: 'Digital Imagery & Lidar',
+        }[key] || key
+    );
+}

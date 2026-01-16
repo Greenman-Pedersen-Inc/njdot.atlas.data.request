@@ -1,0 +1,131 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import 'bootstrap-icons/font/bootstrap-icons.css';
+@import '@arcgis/core/assets/esri/themes/light/main.css';
+
+:root {
+    --main-color: #366dc7;
+}
+
+#map-view {
+    position: relative;
+    height: 420px;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+}
+
+#map-view.disabled::before {
+    content: ' ';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(255, 255, 255, 0.5);
+    z-index: 1;
+}
+.nav-pills .nav-link.active {
+    background: var(--main-color);
+}
+.nav-pills .nav-link {
+    cursor: default;
+}
+
+.atlas-banner {
+    background-color: var(--main-color);
+    color: white;
+    border-radius: 0.5rem;
+    padding: 0.5rem 1rem;
+    display: flex;
+    align-items: center;
+    font-size: 1.75em;
+}
+.spacer {
+    flex: 1 auto;
+}
+
+.btn-primary,
+.btn-primary:hover,
+.btn-primary:active,
+.btn-primary:visited {
+    background-color: var(--main-color) !important;
+}
+
+.nav-link {
+    color: var(--main-color);
+}
+
+.nav-link.active {
+    background-color: var(--main-color) !important;
+}
+.checkbox-panel {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: auto;
+    gap: 0.5em;
+}
+.remove-selection {
+    border: none;
+    background: none;
+    font-size: 15px;
+    -webkit-text-stroke: 0.25px;
+}
+.remove-selection:hover {
+    color: red;
+}
+
+.row-selection:hover > * {
+    cursor: pointer;
+    font-weight: 500;
+    background-color: #f0f8ff !important;
+}
+
+.checkbox-panel {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.progress-steps .step-badge {
+    background: var(--bs-secondary);
+}
+
+.progress-steps .step-item.completed .step-badge {
+    background: var(--bs-success);
+}
+.progress-steps .step-item.active .step-badge {
+    background: var(--main-color);
+}
+.progress-steps .step-item {
+    cursor: default;
+    width: 20%;
+    text-align: center;
+}
+.progress-bar {
+    border-radius: var(--bs-border-radius);
+    width: 20%;
+    background-color: var(--main-color);
+}
+.home-button {
+    font-size: 24px;
+    color: white;
+}
+
+button.hanging-button {
+    border-bottom-left-radius: 0;
+    border-top-left-radius: 0;
+}
+select.hanging-button {
+    background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'><path fill='%23343a40' d='M2 0L0 2h4zm0 5L0 3h4z'/></svg>") no-repeat right 0.75rem center;
+    background-size: 8px 10px;
+}
+button.hanging-button:disabled {
+    cursor: not-allowed;
+    border-color: var(--bs-border-color);
+}
+.suggestion {
+    width: 50%;
+    cursor: pointer;
+}
+.form-check-input:checked {
+    background-color: var(--main-color);
+    border-color: var(--main-color);
+}

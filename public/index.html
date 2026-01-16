@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>NJ Atlas: Data Request Wizard</title>
+    </head>
+    <body>
+        <div class="container py-4">
+            <header class="atlas-banner mb-3">
+                <a class="bi bi-house pe-3 home-button" href="../dashboard" title="return to dashboard"></a>
+
+                <div>NJ Atlas: Data Request Form</div>
+                <div class="spacer"></div>
+
+                <div style="display: flex; font-size: 60%; align-items: center">
+                    <i class="bi bi-person-circle pe-1"></i>
+                    <div id="user-name"></div>
+                </div>
+            </header>
+            <div class="wizard-progress mb-4">
+                <div class="progress" style="height: 10px">
+                    <div id="progressBar" class="progress-bar" role="progressbar" style="width: 0%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                </div>
+
+                <ol class="progress-steps list-unstyled d-flex justify-content-between mt-2 mb-0">
+                    <li class="step-item active" data-step="1" style="width: 20%; text-align: center">
+                        <span class="badge rounded-pill step-badge">1</span>
+                        <div class="small text-muted">Contact Information</div>
+                    </li>
+                    <li class="step-item" data-step="2" style="width: 20%; text-align: center">
+                        <span class="badge rounded-pill step-badge">2</span>
+                        <div class="small text-muted">Project Information</div>
+                    </li>
+                    <li class="step-item" data-step="3" style="width: 20%; text-align: center">
+                        <span class="badge rounded-pill step-badge">3</span>
+                        <div class="small text-muted">Project Location</div>
+                    </li>
+                    <li class="step-item" data-step="4" style="width: 20%; text-align: center">
+                        <span class="badge rounded-pill step-badge">4</span>
+                        <div class="small text-muted">Select Data</div>
+                    </li>
+                    <li class="step-item" data-step="5" style="width: 20%; text-align: center">
+                        <span class="badge rounded-pill step-badge">5</span>
+                        <div class="small text-muted">Review Request</div>
+                    </li>
+                </ol>
+            </div>
+
+            <!-- Controls -->
+            <div class="d-flex justify-content-between mb-4">
+                <button id="btnPrev" class="btn btn-outline-secondary">&lt; Previous</button>
+                <button id="btnNext" class="btn btn-primary">Next &gt;</button>
+                <button id="btnSubmit" class="btn btn-success d-none">Submit Request</button>
+            </div>
+
+            <!-- Panels -->
+            <div id="stepPanels">
+                <!-- Step 1: Contact -->
+                <section class="step" data-step="1">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">First Name</label>
+                            <input class="form-control" id="contact_firstName" placeholder="first name..." required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Last Name</label>
+                            <input class="form-control" id="contact_lastName" placeholder="last name..." required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Email</label>
+                            <input class="form-control" id="contact_email" type="email" placeholder="email..." required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Company or Organization</label>
+                            <input class="form-control" id="contact_organization" placeholder="company name..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Company or Organization Type</label>
+                            <select class="form-select" id="contact_organization_type">
+                                <option value="Consultant">Consultant</option>
+                                <option value="County">County</option>
+                                <option value="Municipality">Municipality</option>
+                                <option value="State">State Agency</option>
+                                <option value="Federal">Federal Agency</option>
+                                <option value="Academic">Academic</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step 2: Project Info -->
+                <section class="step d-none" data-step="2">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Project Name</label>
+                            <input class="form-control" id="project_name" placeholder="Enter project name here..." required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Project Manager - Full Name</label>
+                            <input class="form-control" id="project_pmName" placeholder="Enter project manager name here..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Project Manager - Email</label>
+                            <input class="form-control" id="project_pmEmail" type="email" placeholder="Enter project manager email here..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Owner</label>
+                            <input class="form-control" id="project_owner" placeholder="Enter project owner here..." />
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step 3: Project Location -->
+                <section class="step d-none" data-step="3">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <div class="input-group">
+                                        <select id="loc_county" class="custom-select form-control hanging-button" aria-label="County Select" placeholder="Select or search for a County"></select>
+                                        <div class="input-group-append">
+                                            <button id="loc_county_clear" class="btn btn-outline-secondary hanging-button" type="button" disabled><span class="bi bi-x-circle"></span></button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="input-group">
+                                        <select
+                                            id="loc_muni"
+                                            class="custom-select form-control hanging-button"
+                                            aria-label="Municipality Select"
+                                            placeholder="Select or search for a Municipality"
+                                        ></select>
+                                        <div class="input-group-append">
+                                            <button id="loc_muni_clear" class="btn btn-outline-secondary hanging-button" type="button" disabled><span class="bi bi-x-circle"></span></button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-12">
+                                    <div class="input-group">
+                                        <input id="loc_sri" class="form-control sri-control" type="text" class="form-control" placeholder="SRI" />
+                                        <ul id="sri-suggestions" class="list-group position-absolute w-100" style="z-index: 1000; top: 100%; display: none"></ul>
+
+                                        <input id="loc_mpStart" class="form-control mp-control" type="number" class="form-control" placeholder="MP Start" />
+                                        <input id="loc_mpEnd" class="form-control mp-control" type="number" class="form-control" placeholder="MP End" />
+                                        <div class="input-group-append">
+                                            <button id="sri-selector-clear" class="btn btn-outline-secondary hanging-button" type="button" disabled><span class="bi bi-x-circle"></span></button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row g-3">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <label class="form-label mb-0">Search or draw the project limits</label>
+                                    <div class="btn-group">
+                                        <button id="btnClearGraphics" class="btn btn-outline-secondary btn-sm">Clear</button>
+
+                                        <!-- hidden checkbox that drives the visual button -->
+                                        <input type="checkbox" class="btn-check" id="chkZoomSelection" autocomplete="off" checked />
+                                        <label class="btn btn-primary btn-sm d-flex align-items-center gap-2" for="chkZoomSelection">
+                                            <i class="bi bi-check-square-fill" id="chkZoomIcon"></i>
+                                            Zoom to Selection
+                                        </label>
+                                    </div>
+                                </div>
+                                <div id="map-view" class="mt-3"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <small class="text-muted"
+                                >Use the polygon/line tools to draw limits. Edits are captured as GeoJSON. If a roadway is removed from map selection by accident, redrawing or dragging the polygon
+                                will reselect all elements.</small
+                            >
+                            <div id="loc_selectionTable" class="mt-2"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step 4: Select Data -->
+                <section class="step d-none" data-step="4">
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <div class="form-check">
+                                <input class="form-check-input dataset" type="checkbox" id="ds_sld" data-key="sld" />
+                                <label class="form-check-label" for="ds_sld">Straight Line Diagram (SLD)</label>
+                            </div>
+                            <div class="ms-4 mt-2 d-none checkbox-panel" id="ds_sld_opts">
+                                <!-- <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="functional_class" /> Functional Class</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="jurisdiction" /> Jurisdiction</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="pavement_width" /> Pavement Width</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="lane_count" /> Lane Count</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="median_type" /> Median Type</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="curb_ramps" /> Curb Ramps</div> -->
+                            </div>
+
+                            <div class="form-check mt-3">
+                                <input class="form-check-input dataset" type="checkbox" id="ds_iri" data-key="iri" />
+                                <label class="form-check-label" for="ds_iri">Pavement Data (IRI)</label>
+                            </div>
+                            <div class="ms-4 mt-2 d-none checkbox-panel" id="ds_iri_opts">
+                                <!-- <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="2024" /> 2024 Pavement Data</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="2023" /> 2023 Pavement Data</div> -->
+                            </div>
+
+                            <div class="form-check mt-3">
+                                <input class="form-check-input dataset" type="checkbox" id="ds_imagery" data-key="imagery_lidar" />
+                                <label class="form-check-label" for="ds_imagery">Digital Imagery & Lidar</label>
+                            </div>
+                            <div class="ms-4 mt-2 d-none checkbox-panel" id="ds_imagery_lidar_opts">
+                                <!-- <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="images_2024" /> 2024 Digital Images</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="images_2023" /> 2023 Digital Images</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="lidar_2024" /> 2024 Lidar</div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" data-subkey="lidar_2023" /> 2023 Lidar</div> -->
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step 5: Review & Submit -->
+                <section class="step d-none" data-step="5">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h5 class="card-title">Review the information and terms of use</h5>
+                                    <div id="reviewSummary" class="small"></div>
+                                    <div id="review_location" class="mb-3"></div>
+                                    <div class="mt-3">
+                                        <label class="form-label">Comments</label>
+                                        <textarea id="review_comments" class="form-control" rows="3" placeholder="Include any additional details for your data request here."></textarea>
+                                    </div>
+                                    <div class="form-check mt-3">
+                                        <input class="form-check-input" type="checkbox" id="agree_terms" />
+                                        <label class="form-check-label" for="agree_terms">I agree to the Terms of Use and Data Request Disclaimer.</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Toast -->
+            <div class="toast-container position-fixed bottom-0 end-0 p-3">
+                <div id="noticeToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+                    <div class="toast-header">
+                        <strong class="me-auto">Notice</strong>
+                        <small>now</small>
+                        <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+                    </div>
+                    <div class="toast-body"></div>
+                </div>
+            </div>
+        </div>
+    </body>
+</html>

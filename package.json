@@ -1,0 +1,30 @@
+{
+    "name": "njdot.atlas.data.request",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "webpack serve --mode development --open",
+        "watch": "webpack --watch --mode development",
+        "build": "webpack --mode production"
+    },
+    "dependencies": {
+        "@arcgis/core": "^4.33.14",
+        "bootstrap": "^5.3.8",
+        "bootstrap-icons": "^1.13.1"
+    },
+    "devDependencies": {
+        "autoprefixer": "^10.4.20",
+        "copy-webpack-plugin": "^12.0.2",
+        "css-loader": "^7.1.2",
+        "dotenv": "^17.2.3",
+        "html-webpack-plugin": "^5.6.0",
+        "mini-css-extract-plugin": "^2.9.1",
+        "postcss": "^8.4.47",
+        "postcss-loader": "^8.1.1",
+        "style-loader": "^4.0.0",
+        "webpack": "^5.102.0",
+        "webpack-cli": "^5.1.4",
+        "webpack-dev-server": "^5.0.4"
+    }
+}
